@@ -1,0 +1,24 @@
+[
+  {
+    "id": "mov_001",
+    "title": "Inception - 2010",
+    "description": "A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into the mind of a C.E.O.",
+    "studio": "Warner Bros.",
+    "category": "Sci-Fi",
+    "cast": ["Leonardo DiCaprio", "Joseph Gordon-Levitt", "Elliot Page"],
+    "thumbnail": "./media/thumbnails/inception.jpg",
+    "video": "./media/videos/inception.mp4",
+    "addedAt": "2026-11-27"
+  },
+  {
+    "id": "mov_002",
+    "title": "The Shawshank Redemption - 1994",
+    "description": "Two imprisoned men bond over a number of years, finding solace and eventual redemption through acts of common decency.",
+    "studio": "Columbia Pictures",
+    "category": "Drama",
+    "cast": ["Tim Robbins", "Morgan Freeman", "Bob Gunton"],
+    "thumbnail": "./media/thumbnails/inception.jpg",
+    "video": "./media/videos/inception.mp4",
+    "addedAt": "2026-11-27"
+  }
+]

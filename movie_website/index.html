@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" href="data:,">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Movie Library</title>
+    <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+    <header class="site-header">
+        <h1>🎬 My Movie Library</h1>
+    </header>
+
+    <!-- Continue Watching Row (Phase 2) -->
+    <div id="continue-watching" class="movie-section hidden"></div>
+
+    <main class="main-content">
+        <div id="movie-grid" class="movie-grid"></div>
+
+        <!-- Category Filters (Phase 2) -->
+        <div id="category-filters" class="category-filters hidden"></div>
+    </main>
+
+    <!-- Video Player Modal -->
+    <div id="player-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <video id="video-player" controls preload="metadata"></video>
+
+            <div class="modal-metadata">
+                <h2 id="movie-title"></h2>
+                <p class="studio-badge" id="movie-studio"></p>
+                <span class="category-tag" id="movie-category"></span>
+
+                <div class="cast-list" id="movie-cast"></div>
+                <p class="description" id="movie-description"></p>
+            </div>
+
+            <button id="close-modal" class="modal-close-btn">×</button>
+        </div>
+    </div>
+
+    <script src="./js/app.js"></script>
+</body>
+</html>
