@@ -67,7 +67,8 @@ function openPlayer(id) {
     // Show modal and play video
     document.getElementById('player-modal').classList.remove('hidden');
     document.getElementById('video-player').src = movie.video;
-    document.getElementById('video-player').play();
+    // The browser may block or interrupt autoplay; the controls still work
+    document.getElementById('video-player').play().catch(() => {});
 
     // Update metadata
     document.getElementById('movie-title').textContent = movie.title;
@@ -89,11 +90,12 @@ function openPlayer(id) {
 document.getElementById('close-modal').addEventListener('click', () => {
     const video = document.getElementById('video-player');
     video.pause();
-    video.src = '';
 
+    // Save before clearing src, which resets currentTime to 0
     if (currentMovieId) {
         localStorage.setItem(`resume_${currentMovieId}`, video.currentTime);
     }
+    video.src = '';
 
     currentMovieId = null;
     document.getElementById('player-modal').classList.add('hidden');
