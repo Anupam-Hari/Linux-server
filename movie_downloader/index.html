@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Add Media</title>
+<style>
+  body { margin: 0 auto; max-width: 560px; padding: 16px; background: #121212; color: #f5f5f5; font: 16px/1.5 system-ui, sans-serif; }
+  label { display: block; margin-top: 12px; color: #b3b3b3; font-size: 14px; }
+  input, select, textarea, button { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #333; border-radius: 8px; background: #1e1e1e; color: inherit; font: inherit; }
+  button { margin-top: 16px; border: 0; background: #26a69a; color: #fff; cursor: pointer; }
+  summary { margin-top: 16px; cursor: pointer; }
+  .job { margin-top: 10px; padding: 12px; border-radius: 8px; background: #1e1e1e; overflow-wrap: anywhere; }
+  .job small { display: block; color: #b3b3b3; }
+  .job button { margin-top: 8px; padding: 8px; background: #555; }
+  #error { color: #ff8a80; }
+</style>
+</head>
+<body>
+<h1>Add Media</h1>
+<form id="form">
+  <label>Category<select name="category">
+    <option value="movies">Movie</option>
+    <option value="shows">TV show</option>
+    <option value="other">Other</option>
+  </select></label>
+  <label>Magnet or direct link *<textarea name="source" rows="3" required></textarea></label>
+  <label>Title *<input name="title" required></label>
+  <label><span id="year-label">Year *</span><input name="year" inputmode="numeric" pattern="\d{4}" required></label>
+  <label id="season" hidden>Season, if the file names don't say<input name="season" type="number" min="0" max="99" value="1"></label>
+  <details>
+    <summary>Extra details (optional)</summary>
+    <label>IMDb ID, for an exact match<input name="imdb_id" placeholder="tt1375666"></label>
+    <label>Description<textarea name="plot" rows="3"></textarea></label>
+    <label>Genres, comma-separated<input name="genre"></label>
+    <label>Cast, comma-separated<input name="cast"></label>
+    <label>Studio<input name="studio"></label>
+  </details>
+  <button>Download</button>
+  <p id="error" role="alert"></p>
+</form>
+<h2>Downloads</h2>
+<p id="free"></p>
+<div id="jobs"></div>
+<script>
+const form = document.getElementById("form");
+const error = document.getElementById("error");
+
+async function post(url, data) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  if (!response.ok) throw new Error((await response.json()).error || response.status);
+}
+
+function showFields() {
+  const category = form.elements.category.value;
+  form.elements.year.required = category !== "other";
+  document.getElementById("year-label").textContent =
+    { movies: "Year *", shows: "Year the show started *", other: "Year (optional)" }[category];
+  document.getElementById("season").hidden = category !== "shows";
+}
+form.elements.category.addEventListener("change", showFields);
+showFields();
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = form.querySelector("button");
+  button.disabled = true;
+  error.textContent = "";
+  try {
+    await post("api/jobs", Object.fromEntries(new FormData(form)));
+    form.reset();
+    showFields();
+    refresh();
+  } catch (problem) {
+    error.textContent = problem.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("api/jobs");
+    if (!response.ok) return;
+    const { jobs, free } = await response.json();
+    document.getElementById("free").textContent = `${(free / 1e9).toFixed(0)} GB free`;
+    document.getElementById("jobs").replaceChildren(...jobs.map(job => {
+      const box = element("div", "");
+      box.className = "job";
+      box.append(element("strong", job.name), element("small", `${job.category} · ${job.state}  ${job.message}`));
+      if (job.state === "waiting" || job.state === "downloading") {
+        const cancel = element("button", "Cancel");
+        cancel.onclick = () => post("api/cancel", { id: job.id }).then(refresh, problem => { error.textContent = problem.message; });
+        box.append(cancel);
+      }
+      return box;
+    }));
+  } catch { /* server briefly unreachable; try again on the next tick */ }
+}
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

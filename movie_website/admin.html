@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="data:,">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Movie Library</title>
+    <link rel="stylesheet" href="./css/styles.css">
+    <style>
+        .admin-layout { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+        .admin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; border-bottom: 1px solid #333; padding-bottom: 20px; }
+        .admin-nav a { color: var(--accent); text-decoration: none; margin-left: 20px; font-size: 1rem; cursor: pointer; }
+        .admin-nav a:hover { text-decoration: underline; }
+        .form-container, .movies-table-container { background: var(--bg-secondary); border-radius: 12px; padding: 24px; margin-bottom: 30px; }
+        .form-section h2, .table-section h2 { color: var(--text-primary); margin-bottom: 20px; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-secondary); }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 12px; background: #121212; border: 1px solid #333; border-radius: 6px; color: var(--text-primary); font-size: 0.95rem; }
+        .form-group input:focus, .form-group textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+        .form-group textarea { min-height: 80px; resize: vertical; }
+        .btn-submit { background: var(--accent); color: #fff; border: none; padding: 14px 32px; font-size: 1rem; border-radius: 6px; cursor: pointer; transition: opacity 0.2s; }
+        .btn-submit:hover { opacity: 0.9; }
+        .btn-cancel { background: #555; color: var(--text-primary); border: none; padding: 14px 28px; font-size: 0.95rem; border-radius: 6px; cursor: pointer; margin-right: 10px; }
+        .movies-table { width: 100%; border-collapse: collapse; }
+        .movies-table th, .movies-table td { padding: 12px; text-align: left; border-bottom: 1px solid #333; }
+        .movies-table th { color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
+        .movies-table td img { width: 60px; height: 90px; object-fit: cover; border-radius: 6px; }
+        .btn-action { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; margin-right: 8px; }
+        .btn-edit { background: #f59e0b; color: #fff; }
+        .btn-delete { background: #ef4444; color: #fff; }
+        .progress-bar-container { width: 100%; height: 6px; background: #333; border-radius: 3px; margin-top: 8px; overflow: hidden; display: none; }
+        .progress-bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <header class="site-header">
+        <h1>🔧 Admin Panel</h1>
+        <nav class="admin-nav">
+            <a onclick="showSection('movies-list-section')">Movies</a>
+            <a onclick="showSection('upload-form-section')">Add movie</a>
+            <a href="./index.html">View library</a>
+        </nav>
+    </header>
+
+    <main class="admin-layout">
+        <!-- Upload Form Section -->
+        <div id="upload-form-section" class="form-container hidden">
+            <h2>Add New Movie</h2>
+            
+            <form id="movie-form" onsubmit="handleFormSubmit(event)">
+                <div class="form-group">
+                    <label for="title">Title *</label>
+                    <input type="text" id="title" name="title" required placeholder="e.g., Inception (2010)">
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" name="description" placeholder="Short plot summary..."></textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="form-group">
+                        <label for="studio">Studio</label>
+                        <input type="text" id="studio" name="studio" placeholder="e.g., Warner Bros.">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="category">Category</label>
+                        <input type="text" id="category" name="category" placeholder="e.g., Sci-Fi">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="cast">Cast (comma-separated)</label>
+                    <input type="text" id="cast" name="cast" placeholder="Actor 1, Actor 2, Actor 3">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="form-group">
+                        <label for="video-upload">Video File *</label>
+                        <input type="file" id="video-upload" name="video" accept=".mp4,.webm,.ogg">
+                        <div class="progress-bar-container" id="progress-container">
+                            <div class="progress-bar-fill" id="progress-bar"></div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="thumbnail-upload">Thumbnail *</label>
+                        <input type="file" id="thumbnail-upload" name="thumbnail" accept="image/jpeg,image/png,image/webp">
+                    </div>
+                </div>
+
+                <div style="margin-top: 20px; text-align: right;">
+                    <button type="button" class="btn-cancel" onclick="showSection('movies-list-section')">Cancel</button>
+                    <button type="submit" class="btn-submit">Upload Movie</button>
+                </div>
+            </form>
+
+            <div style="margin-top: 20px; padding: 16px; background: #1a1a1a; border-radius: 8px; font-size: 0.85rem; color: var(--text-secondary);">
+                ℹ️ Files will be uploaded to the server. Video and thumbnail are required. Metadata is optional but recommended.
+            </div>
+        </div>
+
+        <!-- Movies List Section -->
+        <div id="movies-list-section" class="movies-table-container hidden">
+            <h2>Existing Movies</h2>
+            
+            <div style="margin-bottom: 16px;">
+                <input type="text" id="search-input" placeholder="Search movies..." oninput="filterMovies()" style="padding: 10px; background: #121212; border: 1px solid #333; color: var(--text-primary); border-radius: 6px;">
+            </div>
+
+            <table class="movies-table" id="movies-table">
+                <thead>
+                    <tr>
+                        <th width="80">Thumb</th>
+                        <th>Title</th>
+                        <th>Studio</th>
+                        <th>Category</th>
+                        <th style="width: 140px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="movies-table-body">
+                    <!-- Movies will be loaded here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Edit Form (hidden by default) -->
+        <div id="edit-form-section" class="form-container hidden">
+            <h2>Edit Movie</h2>
+            
+            <form id="edit-movie-form" onsubmit="handleEditSubmit(event)">
+                <input type="hidden" id="edit-movie-id">
+
+                <div class="form-group">
+                    <label for="edit-title">Title *</label>
+                    <input type="text" id="edit-title" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-description">Description</label>
+                    <textarea id="edit-description"></textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="form-group">
+                        <label for="edit-studio">Studio</label>
+                        <input type="text" id="edit-studio">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="edit-category">Category</label>
+                        <input type="text" id="edit-category">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-cast">Cast (comma-separated)</label>
+                    <input type="text" id="edit-cast">
+                </div>
+
+                <div style="margin-top: 20px; text-align: right;">
+                    <button type="button" class="btn-cancel" onclick="showSection('movies-list-section')">Cancel</button>
+                    <button type="submit" class="btn-submit">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+    <script src="./js/admin.js"></script>
+</body>
+</html>

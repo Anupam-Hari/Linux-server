@@ -1,0 +1,17 @@
+services:
+  add-movie:
+    build: .
+    container_name: add-movie
+    user: "1000:1000"              # your user on the server (check with: id)
+    ports:
+      - "8090:8090"
+    environment:
+      APP_PASSWORD: "${APP_PASSWORD:?set APP_PASSWORD in .env}"
+      MOVIES_DIR: /media/movies
+      JELLYFIN_URL: http://host.docker.internal:8096
+      JELLYFIN_API_KEY: "${JELLYFIN_API_KEY:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /srv/media:/media          # one mount, so finished files move instantly
+    restart: unless-stopped
