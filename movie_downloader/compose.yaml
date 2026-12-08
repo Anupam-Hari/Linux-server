@@ -14,4 +14,10 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - /srv/media:/media          # one mount, so finished files move instantly
+      - ./1337x:/app/1337x
+      - ./web.py:/app/web.py
+      - ./add_movie.py:/app/add_movie.py
+      - ./music.py:/app/music.py
+      - ./sources:/app/sources
+      - ./index.html:/app/index.html
     restart: unless-stopped

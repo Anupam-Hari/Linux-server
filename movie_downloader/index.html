@@ -8,28 +8,55 @@
 <style>
   body { margin: 0 auto; max-width: 560px; padding: 16px; background: #121212; color: #f5f5f5; font: 16px/1.5 system-ui, sans-serif; }
   label { display: block; margin-top: 12px; color: #b3b3b3; font-size: 14px; }
+  [hidden] { display: none !important; }
   input, select, textarea, button { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #333; border-radius: 8px; background: #1e1e1e; color: inherit; font: inherit; }
-  button { margin-top: 16px; border: 0; background: #26a69a; color: #fff; cursor: pointer; }
+  button { margin-top: 12px; border: 0; background: #26a69a; color: #fff; cursor: pointer; }
+  button.plain { background: #555; padding: 8px; }
+  button.choice { background: #2a2a2a; text-align: left; padding: 10px; margin-top: 8px; }
   summary { margin-top: 16px; cursor: pointer; }
-  .job { margin-top: 10px; padding: 12px; border-radius: 8px; background: #1e1e1e; overflow-wrap: anywhere; }
-  .job small { display: block; color: #b3b3b3; }
-  .job button { margin-top: 8px; padding: 8px; background: #555; }
-  #error { color: #ff8a80; }
+  a { color: #80cbc4; }
+  .card { margin-top: 10px; padding: 12px; border-radius: 8px; background: #1e1e1e; overflow-wrap: anywhere; }
+  .card input { background: #121212; margin-top: 8px; }
+  small { display: block; color: #b3b3b3; }
+  #error { position: sticky; bottom: 0; margin: 0; color: #ff8a80; background: #121212; }
 </style>
 </head>
 <body>
 <h1>Add Media</h1>
+
+<label>Category<select id="category">
+  <option value="movies">Movie</option>
+  <option value="shows">TV show</option>
+  <option value="music">Music</option>
+  <option value="other">Other</option>
+</select></label>
+
+<section id="search">
+  <h2>Search</h2>
+  <form id="search-form">
+    <label>Where<select id="source"></select></label>
+    <label>Name<input id="query" type="search" required></label>
+    <button>Search</button>
+  </form>
+  <small id="search-status"></small>
+  <div id="results"></div>
+</section>
+
+<section id="upload">
+  <h2>Upload songs</h2>
+  <label>MP3, FLAC, M4A, OGG or Opus<input id="files" type="file" multiple accept=".mp3,.flac,.m4a,.ogg,.opus,audio/*"></label>
+  <small id="upload-status"></small>
+</section>
+
+<h2>Add from a link</h2>
 <form id="form">
-  <label>Category<select name="category">
-    <option value="movies">Movie</option>
-    <option value="shows">TV show</option>
-    <option value="other">Other</option>
-  </select></label>
   <label>Magnet or direct link *<textarea name="source" rows="3" required></textarea></label>
-  <label>Title *<input name="title" required></label>
-  <label><span id="year-label">Year *</span><input name="year" inputmode="numeric" pattern="\d{4}" required></label>
-  <label id="season" hidden>Season, if the file names don't say<input name="season" type="number" min="0" max="99" value="1"></label>
-  <details>
+  <label><span id="title-label">Title *</span><input name="title"></label>
+  <label data-for="music">Artist (optional)<input name="artist"></label>
+  <label data-for="music">MusicBrainz recording ID (optional)<input name="mbid"></label>
+  <label data-for="movies shows other"><span id="year-label">Year *</span><input name="year" inputmode="numeric" pattern="\d{4}"></label>
+  <label data-for="shows">Season, if the file names don't say<input name="season" type="number" min="0" max="99" value="1"></label>
+  <details data-for="movies shows">
     <summary>Extra details (optional)</summary>
     <label>IMDb ID, for an exact match<input name="imdb_id" placeholder="tt1375666"></label>
     <label>Description<textarea name="plot" rows="3"></textarea></label>
@@ -38,73 +65,259 @@
     <label>Studio<input name="studio"></label>
   </details>
   <button>Download</button>
-  <p id="error" role="alert"></p>
 </form>
+
+<section id="review-section" hidden>
+  <h2>Waiting for you</h2>
+  <div id="review"></div>
+</section>
+
 <h2>Downloads</h2>
-<p id="free"></p>
+<small id="free"></small>
 <div id="jobs"></div>
+<p id="error" role="alert"></p>
+
 <script>
-const form = document.getElementById("form");
-const error = document.getElementById("error");
+const $ = id => document.getElementById(id);
+const form = $("form");
+const category = $("category");
+let sources = [];
 
-async function post(url, data) {
-  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-  if (!response.ok) throw new Error((await response.json()).error || response.status);
-}
-
-function showFields() {
-  const category = form.elements.category.value;
-  form.elements.year.required = category !== "other";
-  document.getElementById("year-label").textContent =
-    { movies: "Year *", shows: "Year the show started *", other: "Year (optional)" }[category];
-  document.getElementById("season").hidden = category !== "shows";
-}
-form.elements.category.addEventListener("change", showFields);
-showFields();
-
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-  const button = form.querySelector("button");
-  button.disabled = true;
-  error.textContent = "";
-  try {
-    await post("api/jobs", Object.fromEntries(new FormData(form)));
-    form.reset();
-    showFields();
-    refresh();
-  } catch (problem) {
-    error.textContent = problem.message;
-  } finally {
-    button.disabled = false;
-  }
-});
-
-function element(tag, text) {
+function element(tag, text, className) {
   const node = document.createElement(tag);
-  node.textContent = text;
+  node.textContent = text || "";
+  if (className) node.className = className;
   return node;
 }
 
+function button(text, action, className) {
+  const node = element("button", text, className);
+  node.type = "button";
+  node.onclick = async () => {
+    node.disabled = true;
+    $("error").textContent = "";
+    try { await action(); } catch (problem) { $("error").textContent = problem.message; }
+    node.disabled = false;
+  };
+  return node;
+}
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Error ${response.status}`);
+  return body;
+}
+
+const post = (url, data) =>
+  api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+const size = bytes => bytes ? `${(bytes / 1e6).toFixed(bytes < 1e8 ? 1 : 0)} MB` : "";
+const time = seconds => seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
+const facts = (...parts) => parts.filter(Boolean).join(" · ");
+
+function showFields() {
+  const kind = category.value;
+  for (const node of form.querySelectorAll("[data-for]")) node.hidden = !node.dataset.for.split(" ").includes(kind);
+  form.elements.title.required = kind !== "music";
+  form.elements.year.required = kind === "movies" || kind === "shows";
+  $("title-label").textContent = kind === "music" ? "Song title (optional)" : "Title *";
+  $("year-label").textContent = { shows: "Year the show started *", other: "Year (optional)" }[kind] || "Year *";
+  $("upload").hidden = kind !== "music";
+
+  const usable = sources.filter(source => source.kinds.includes(kind));
+  $("search").hidden = !usable.length;
+  $("source").replaceChildren(...usable.map(source => new Option(source.label, source.name)));
+  $("results").replaceChildren();
+  $("search-status").textContent = "";
+}
+category.addEventListener("change", showFields);
+
+// Search
+
+async function addFromSearch(kind, result, file) {
+  const music = kind === "music";
+  const data = {
+    category: kind, source: file.url,
+    // Some titles already end with the year, which the folder name adds itself
+    title: music ? file.title : result.title.replace(/\s*[([](18|19|20)\d\d[)\]]\s*$/, ""),
+    artist: music ? file.artist : "",
+    year: result.year ? String(result.year) : ""
+  };
+  if (!music && !data.year) {
+    // No year listed: fill the form so you can type it
+    category.value = kind;
+    form.elements.source.value = data.source;
+    form.elements.title.value = data.title;
+    form.scrollIntoView();
+    form.elements.year.focus();
+    throw new Error("This item has no year. Type it and press Download.");
+  }
+  await post("api/jobs", data);
+  refresh();
+}
+
+function resultCard(kind, source, result) {
+  const box = element("div", "", "card");
+  box.append(element("strong", result.title),
+             element("small", facts(result.creator, result.year, result.license || "licence not stated")));
+  if (result.page.startsWith("https://")) {
+    const link = element("a", "View page");
+    link.href = result.page;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    box.append(link);
+  }
+  const list = element("div", "");
+  box.append(button("Show files", async () => {
+    const query = new URLSearchParams({ source, kind, id: result.id });
+    const { files } = await api(`api/files?${query}`);
+    list.replaceChildren(...files.map(file => {
+      const label = `${(kind === "music" && file.title) || file.name} ${facts(time(file.length), size(file.size))}`;
+      const node = button(`⬇ ${label}`, async () => {
+        await addFromSearch(kind, result, file);
+        node.textContent = `✓ Added to downloads: ${label}`;
+      }, "choice");
+      return node;
+    }));
+    if (!files.length) list.textContent = "No playable files here.";
+  }, "plain"), list);
+  return box;
+}
+
+$("search-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const kind = category.value, source = $("source").value;
+  $("results").replaceChildren();
+  $("search-status").textContent = "Searching…";
+  try {
+    const { results } = await api(`api/search?${new URLSearchParams({ source, kind, q: $("query").value })}`);
+    if (kind !== category.value) return;
+    $("search-status").textContent = results.length ? "" : "Nothing found.";
+    $("results").replaceChildren(...results.map(result => resultCard(kind, source, result)));
+  } catch (problem) {
+    $("search-status").textContent = problem.message;
+  }
+});
+
+// Upload
+
+$("files").addEventListener("change", async () => {
+  const input = $("files"), chosen = [...input.files], failed = [];
+  input.disabled = true;
+  for (const [index, file] of chosen.entries()) {
+    $("upload-status").textContent = `Uploading ${index + 1} of ${chosen.length}: ${file.name}`;
+    try {
+      await api(`api/upload?name=${encodeURIComponent(file.name)}`,
+                { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: file });
+      refresh();
+    } catch (problem) {
+      failed.push(`${file.name}: ${problem.message}`);
+    }
+  }
+  $("upload-status").textContent = failed.length ? failed.join("; ") : "Uploaded. Choose matches below.";
+  input.value = "";
+  input.disabled = false;
+});
+
+// Add from a link
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = form.querySelector("button");
+  submit.disabled = true;
+  $("error").textContent = "";
+  try {
+    await post("api/jobs", { ...Object.fromEntries(new FormData(form)), category: category.value });
+    form.reset();
+    refresh();
+  } catch (problem) {
+    $("error").textContent = problem.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+// Songs waiting for a choice
+
+const cards = new Map();  // id -> {node, state}; kept so typing is not wiped by refreshes
+
+function songCard(song) {
+  const box = element("div", "", "card");
+  box.append(element("strong", song.filename), element("small", facts(song.artist, song.title, time(song.length))));
+  if (song.note) box.append(element("small", song.note));
+
+  const choose = async extra => {
+    const reply = await post("api/music/choose", { id: song.id, ...extra });
+    $("upload-status").textContent = `Added ${reply.saved}`;
+    await refresh();
+  };
+  song.candidates.forEach((match, index) => box.append(button(
+    `${match.artist} — ${match.title} (${facts(match.album || "no album", match.year, time(match.length))})`,
+    () => choose({ index }), "choice")));
+
+  const details = element("details", "");
+  details.append(element("summary", "Search again, or keep as is"));
+  const inputs = {};
+  for (const [key, label] of [["artist", "Artist"], ["title", "Title"], ["album", "Album (for keep as is)"], ["mbid", "MusicBrainz recording ID"]]) {
+    inputs[key] = element("input", "");
+    inputs[key].placeholder = label;
+    inputs[key].value = song[key] || "";
+    details.append(inputs[key]);
+  }
+  const values = () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
+  details.append(
+    button("Search again", async () => {
+      await post("api/music/search", { id: song.id, ...values() });
+      await refresh();
+    }, "plain"),
+    button("Keep as is", () => choose({ manual: values() }), "plain"));
+
+  box.append(details, button("Delete this file", async () => {
+    if (!confirm(`Delete ${song.filename}?`)) return;
+    await post("api/music/discard", { id: song.id });
+    await refresh();
+  }, "plain"));
+  return box;
+}
+
+function showReview(songs) {
+  $("review-section").hidden = !songs.length;
+  const wanted = new Set(songs.map(song => song.id));
+  for (const [id, card] of cards) {
+    if (!wanted.has(id)) { card.node.remove(); cards.delete(id); }
+  }
+  for (const song of songs) {
+    const state = JSON.stringify(song);
+    const card = cards.get(song.id);
+    if (card && card.state === state) continue;
+    const node = songCard(song);
+    if (card) card.node.replaceWith(node); else $("review").append(node);
+    cards.set(song.id, { node, state });
+  }
+}
+
+// Progress
+
 async function refresh() {
   try {
-    const response = await fetch("api/jobs");
-    if (!response.ok) return;
-    const { jobs, free } = await response.json();
-    document.getElementById("free").textContent = `${(free / 1e9).toFixed(0)} GB free`;
-    document.getElementById("jobs").replaceChildren(...jobs.map(job => {
-      const box = element("div", "");
-      box.className = "job";
+    const [{ jobs, free }, { songs }] = await Promise.all([api("api/jobs"), api("api/review")]);
+    $("free").textContent = `${(free / 1e9).toFixed(0)} GB free`;
+    $("jobs").replaceChildren(...jobs.map(job => {
+      const box = element("div", "", "card");
       box.append(element("strong", job.name), element("small", `${job.category} · ${job.state}  ${job.message}`));
       if (job.state === "waiting" || job.state === "downloading") {
-        const cancel = element("button", "Cancel");
-        cancel.onclick = () => post("api/cancel", { id: job.id }).then(refresh, problem => { error.textContent = problem.message; });
-        box.append(cancel);
+        box.append(button("Cancel", () => post("api/cancel", { id: job.id }).then(refresh), "plain"));
       }
       return box;
     }));
+    showReview(songs);
   } catch { /* server briefly unreachable; try again on the next tick */ }
 }
 
+showFields();
+api("api/sources").then(reply => { sources = reply.sources; showFields(); })
+  .catch(problem => { $("error").textContent = problem.message; });
 refresh();
 setInterval(refresh, 2000);
 </script>

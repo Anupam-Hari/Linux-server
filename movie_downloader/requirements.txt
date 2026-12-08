@@ -1,0 +1,2 @@
+-r 1337x/requirements.txt
+mutagen==1.47.0
