@@ -25,7 +25,7 @@ class URLBuilder:
         Returns:
             str: The sanitized query.
         """
-        return "+".join(query.split())
+        return " ".join(query.split())
 
     def sanitize_category(self, category: Optional[str]) -> Optional[str]:
         """

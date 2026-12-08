@@ -3,6 +3,7 @@ from py1337x import config, models, parser
 from typing import Dict, Literal, Optional
 from playwright.sync_api import sync_playwright
 from addict import Dict
+import os
 
 class MyPy1337x(Py1337x):
     def __init__(
@@ -31,18 +32,20 @@ class MyPy1337x(Py1337x):
         print(url)
 
         with sync_playwright() as p:
+            proxy = os.environ.get("SEARCH_PROXY")
             browser = p.chromium.launch(
-                headless=False,
+                headless=True,
+                proxy={"server": proxy} if proxy else None,
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--no-sandbox",
                     "--disable-dev-shm-usage"
                 ]
             )
-            page = browser.new_page()
-            page.goto(self.base_url, wait_until="networkidle")
-            page.goto(url, wait_until="networkidle")
-            response = page.content()
+            tab = browser.new_page()
+            tab.goto(self.base_url, wait_until="networkidle")
+            tab.goto(url, wait_until="networkidle")
+            response = tab.content()
             browser.close()
 
         response = Dict({"content": response})
@@ -66,8 +69,10 @@ class MyPy1337x(Py1337x):
         """
         url = self.url_builder.build_info_url(link, torrent_id)
         with sync_playwright() as p:
+            proxy = os.environ.get("SEARCH_PROXY")
             browser = p.chromium.launch(
-                headless=False,
+                headless=True,
+                proxy={"server": proxy} if proxy else None,
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--no-sandbox",

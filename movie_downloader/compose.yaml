@@ -1,8 +1,23 @@
 services:
+  gluetun:
+    image: qmcgaw/gluetun
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY:?set it in .env}"
+      FREE_ONLY: "on"
+      HTTPPROXY: "on"
+    restart: unless-stopped
+
   add-movie:
     build: .
     container_name: add-movie
-    user: "1000:1000"              # your user on the server (check with: id)
+    user: "1000:1000"
     ports:
       - "8090:8090"
     environment:
@@ -10,14 +25,17 @@ services:
       MOVIES_DIR: /media/movies
       JELLYFIN_URL: http://host.docker.internal:8096
       JELLYFIN_API_KEY: "${JELLYFIN_API_KEY:-}"
+      SEARCH_PROXY: http://gluetun:8888
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - /srv/media:/media          # one mount, so finished files move instantly
+      - /srv/media:/media
       - ./1337x:/app/1337x
       - ./web.py:/app/web.py
       - ./add_movie.py:/app/add_movie.py
       - ./music.py:/app/music.py
       - ./sources:/app/sources
       - ./index.html:/app/index.html
+    depends_on:
+      - gluetun
     restart: unless-stopped

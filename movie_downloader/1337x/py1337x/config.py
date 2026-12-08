@@ -1,1 +1,1 @@
-default_base_url: str = "https://1337x.to/"
+default_base_url: str = "https://1337x.la/"
