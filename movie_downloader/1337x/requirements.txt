@@ -1,0 +1,6 @@
+addict
+asyncer
+beautifulsoup4
+cloudscraper
+playwright
+Requests
