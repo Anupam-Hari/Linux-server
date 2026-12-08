@@ -67,6 +67,18 @@
   <button>Download</button>
 </form>
 
+<section id="playlists" hidden>
+  <h2>Playlists from folders</h2>
+  <small>Each ticked folder becomes a Jellyfin playlist with its songs. Songs are only added, never removed.</small>
+  <button type="button" id="load-folders" class="plain">Load folders</button>
+  <div id="folders"></div>
+  <div id="playlist-actions" hidden>
+    <button type="button" id="preview" class="plain">Preview</button>
+    <button type="button" id="sync">Create / update playlists</button>
+  </div>
+  <div id="playlist-results"></div>
+</section>
+
 <section id="review-section" hidden>
   <h2>Waiting for you</h2>
   <div id="review"></div>
@@ -124,6 +136,7 @@ function showFields() {
   $("title-label").textContent = kind === "music" ? "Song title (optional)" : "Title *";
   $("year-label").textContent = { shows: "Year the show started *", other: "Year (optional)" }[kind] || "Year *";
   $("upload").hidden = kind !== "music";
+  $("playlists").hidden = kind !== "music";
 
   const usable = sources.filter(source => source.kinds.includes(kind));
   $("search").hidden = !usable.length;
@@ -295,6 +308,50 @@ function showReview(songs) {
     if (card) card.node.replaceWith(node); else $("review").append(node);
     cards.set(song.id, { node, state });
   }
+}
+
+// Playlists from folders
+
+$("load-folders").onclick = async event => {
+  const loader = event.target;
+  loader.disabled = true;
+  $("error").textContent = "";
+  try {
+    const { folders } = await api("api/playlists");
+    $("folders").replaceChildren(...folders.map(folder => {
+      const row = element("label", "");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = folder.name;
+      box.style.cssText = "width:auto;margin-right:8px";
+      const waiting = folder.disk - folder.jellyfin;
+      const note = waiting > 0 ? ` · ${waiting} not scanned yet` : "";
+      row.append(box, `${folder.name} (${folder.jellyfin} in Jellyfin${note})`);
+      return row;
+    }));
+    $("playlist-actions").hidden = !folders.length;
+    if (!folders.length) $("folders").textContent = "No music folders found.";
+  } catch (problem) {
+    $("error").textContent = problem.message;
+  }
+  loader.disabled = false;
+};
+
+async function syncPlaylists(button, dryRun) {
+  const chosen = [...$("folders").querySelectorAll("input:checked")].map(box => box.value);
+  if (!chosen.length) throw new Error("Tick at least one folder");
+  const { results } = await post("api/playlists/sync", { folders: chosen, dry_run: dryRun });
+  $("playlist-results").replaceChildren(...results.map(result => element("div", result.text, "card")));
+}
+
+$("preview").onclick = event => runButton(event.target, () => syncPlaylists(event.target, true));
+$("sync").onclick = event => runButton(event.target, () => syncPlaylists(event.target, false));
+
+async function runButton(node, action) {
+  node.disabled = true;
+  $("error").textContent = "";
+  try { await action(); } catch (problem) { $("error").textContent = problem.message; }
+  node.disabled = false;
 }
 
 // Progress

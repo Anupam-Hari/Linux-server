@@ -34,6 +34,7 @@ services:
       - ./web.py:/app/web.py
       - ./add_movie.py:/app/add_movie.py
       - ./music.py:/app/music.py
+      - ./playlists.py:/app/playlists.py
       - ./sources:/app/sources
       - ./index.html:/app/index.html
     depends_on:

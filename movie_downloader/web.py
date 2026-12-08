@@ -9,6 +9,7 @@ Environment variables:
     PORT              default 8090
     JELLYFIN_URL      optional, with JELLYFIN_API_KEY: rescan after each movie
     JELLYFIN_API_KEY
+    JELLYFIN_USER     optional, whose playlists to fill (default: first administrator)
 """
 
 import base64
@@ -28,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 import music
+import playlists
 from add_movie import CATEGORIES, MovieError, add_movie, download, movie_name
 from sources import SOURCES, SourceError, get_source
 
@@ -44,6 +46,7 @@ JOB_IDS = itertools.count(1)
 LOCK = threading.Lock()
 SLOTS = threading.Semaphore(2)  # downloads running at once
 ACTIVE = ("waiting", "downloading")
+PLAYLIST_LOCK = threading.Lock()
 
 
 def rescan_jellyfin():
@@ -57,6 +60,17 @@ def rescan_jellyfin():
         return "Done. Jellyfin is scanning."
     except OSError as error:
         return f"Done, but the Jellyfin scan request failed: {error}"
+
+
+def playlist_folders():
+    """Music folders as Jellyfin sees them, with how many songs are on disk."""
+    in_jellyfin = playlists.songs_by_folder(playlists.Jellyfin())
+    on_disk = {}
+    for folder in MUSIC_DIR.iterdir() if MUSIC_DIR.is_dir() else ():
+        if folder.is_dir():
+            on_disk[folder.name] = sum(1 for p in folder.rglob("*") if p.suffix.lower() in music.AUDIO_EXTENSIONS)
+    return [{"name": name, "jellyfin": len(in_jellyfin.get(name, [])), "disk": on_disk.get(name, 0)}
+            for name in sorted({*in_jellyfin, *on_disk}, key=str.lower)]
 
 
 def download_music(job, on_line, on_start):
@@ -214,6 +228,8 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/sources":
                 self.send(200, {"sources": [{"name": s.name, "label": s.label, "kinds": s.kinds}
                                             for s in SOURCES.values()]})
+            elif url.path == "/api/playlists":
+                self.send(200, {"folders": playlist_folders()})
             elif url.path in ("/api/search", "/api/files"):
                 kind = query.get("kind", "")
                 source = get_source(query.get("source", ""), kind)
@@ -223,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, {"files": source.files(query.get("id", ""), kind)})
             else:
                 self.send(404, {"error": "Not found"})
-        except SourceError as error:
+        except (SourceError, playlists.PlaylistError) as error:
             self.send(502, {"error": str(error)})
 
     def do_PUT(self):
@@ -285,12 +301,19 @@ class Handler(BaseHTTPRequestHandler):
                 manual = data.get("manual") if isinstance(data.get("manual"), dict) else None
                 target = music.approve(REVIEW_DIR, MUSIC_DIR, data.get("id"), data.get("index"), manual)
                 self.send(200, {"saved": target.relative_to(MUSIC_DIR).as_posix(), "message": rescan_jellyfin()})
+            elif self.path == "/api/playlists/sync":
+                names = data.get("folders")
+                if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+                    raise MovieError("Choose at least one folder")
+                with PLAYLIST_LOCK:
+                    results = playlists.sync(playlists.Jellyfin(), names, bool(data.get("dry_run")))
+                self.send(200, {"results": [{**r, "text": playlists.describe(r)} for r in results]})
             elif self.path == "/api/music/discard":
                 music.discard(REVIEW_DIR, data.get("id"))
                 self.send(200, {})
             else:
                 self.send(404, {"error": "Not found"})
-        except (MovieError, ValueError, TypeError, OSError) as error:
+        except (MovieError, playlists.PlaylistError, ValueError, TypeError, OSError) as error:
             self.send(400, {"error": str(error)})
 
 
